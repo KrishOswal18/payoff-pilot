@@ -2,6 +2,8 @@
 
 PayoffPilot takes your loans and cards, simulates your payments month by month, and tells you the month you will be debt-free, how much interest you will pay, and which debt your extra money should go to first.
 
+**Live demo:** https://payoff-pilot.onrender.com (log in with `demo@payoffpilot.app` / `demo1234`, or click "Try the demo account"). It runs on Render's free plan, so the first load after a quiet spell can take about a minute.
+
 ![Plan comparison with the balance chart](docs/screenshots/plan.png)
 
 ## The problem
