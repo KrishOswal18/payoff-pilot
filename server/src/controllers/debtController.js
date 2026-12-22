@@ -24,7 +24,7 @@ async function assertNameFree(req, name, exceptId) {
 
 // GET /api/debts
 export async function listDebts(req, res) {
-  const debts = await Debt.find({ user: req.user._id }).sort({ createdAt: 1 });
+  const debts = await Debt.find({ user: req.user._id }).sort({ createdAt: 1, _id: 1 });
   res.json({ debts });
 }
 

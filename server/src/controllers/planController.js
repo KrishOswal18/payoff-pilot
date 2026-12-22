@@ -7,7 +7,7 @@ export const MAX_SAVED_PLANS = 20;
 
 // The engine knows nothing about MongoDB, so the debts are turned into plain objects here.
 async function loadDebts(user) {
-  const debts = await Debt.find({ user: user._id }).sort({ createdAt: 1 }).lean();
+  const debts = await Debt.find({ user: user._id }).sort({ createdAt: 1, _id: 1 }).lean();
   return debts.map((d) => ({
     id: d._id.toString(),
     name: d.name,
@@ -43,7 +43,7 @@ export async function getTargetBudget(req, res) {
 
 // GET /api/plans
 export async function listSavedPlans(req, res) {
-  const plans = await SavedPlan.find({ user: req.user._id }).sort({ createdAt: -1 });
+  const plans = await SavedPlan.find({ user: req.user._id }).sort({ createdAt: -1, _id: -1 });
   res.json({ plans });
 }
 
