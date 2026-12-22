@@ -269,7 +269,7 @@ With a budget of ₹30,000 a month starting January 2027:
 ## Testing
 
 ```bash
-npm test              # all 71 tests (engine + API)
+npm test              # all 78 tests (engine + API)
 npm run test:engine   # only the 42 engine tests, no database needed
 npm run lint          # ESLint on server and client
 npm run build         # production build of the client
@@ -288,13 +288,14 @@ API tests start a throwaway in-memory MongoDB (mongodb-memory-server), so they n
 - Budget finder: the answer meets the date and ₹100 less misses it, for three dates and a fixed strategy; minimums already enough; target in the first month; target in the past; target too far.
 - Every guard case, plus money, month and Indian number formatting helpers.
 
-**API (29 tests)**
+**API (36 tests)**
 
 - Auth: register (password hashed, not returned), field errors, duplicate email 409, wrong password 401, protected routes, rate limit 429, broken JSON, unknown routes, helmet headers.
 - Debts: full CRUD, field-level validation messages, paisa precision, duplicate names 409, another user's debt is 404 for read/update/delete, malformed ids, Mongoose rules as a second layer.
 - Plans: no debts 422, full plan shape, default start month, budget below minimums 422, body validation 400, only the owner's debts are used, what-if, target budget.
 - Saved plans: snapshot computed on the server, newest first, delete, validation, privacy between users.
 - Env checking: defaults and a readable list of every problem.
+- Error responses: a debt deleted while it is being edited (404, not 500), a body sent with the wrong Content-Type (415), an unknown Content-Encoding, a broken %-escape in the URL, a signed token with a bad user id (401), and odd values thrown inside the app still getting the normal JSON 500.
 
 ## Known limitations
 
@@ -302,14 +303,61 @@ API tests start a throwaway in-memory MongoDB (mongodb-memory-server), so they n
 - **Fixed minimums.** Card minimums are usually a percentage of the balance (often 5%). Here the minimum is a fixed amount, so the minimum-only baseline for cards is a little optimistic.
 - **Monthly compounding approximation.** Interest is charged once a month on the opening balance. Banks often use daily balances and the actual days in the month, so real numbers can differ by small amounts.
 - **No fees or penalties.** No prepayment or foreclosure charges, late fees, GST on interest, or processing fees.
-- **Smart search limit.** Smart tries every order only for up to 8 debts; above that it uses the Avalanche order and says so.
+- **Smart search limit.** Smart tries every order only for up to 8 debts; above that it uses the Avalanche order and says so. It does not compare against Snowball in that case, which can occasionally score better on months.
+- **Long passwords.** The password limit is 72 characters, but bcrypt reads only the first 72 bytes, so a long password with non-English characters can be cut short.
 - **Same budget every month.** No one-off lump sums (like a Diwali bonus) or changing budgets yet.
 - **Saved plans are snapshots.** They store inputs and summary numbers, not the full schedule. "Open" rebuilds the plan with today's debts.
 - **Render cold start.** On the free plan the service sleeps after 15 minutes without traffic, so the first request can take around a minute. The seed also resets the shared demo account on every start.
 
 ## Code0 usage
 
-To be completed with 3 to 5 real development activities done with the Code0 VS Code extension.
+I used the Code0 VS Code extension on this repo for four tasks. Here is what I asked, what it did, and what I checked myself.
+
+### 1. Understanding the Smart search
+
+**Asked:** explain how `server/src/engine/smartSearch.js` finds the best payoff order, why pruning a branch early is safe, and what happens above 8 debts.
+
+**What it did:** read `smartSearch.js`, `simulate.js`, `plan.js` and `guards.js` and walked through the depth-first branch and bound search. The pruning argument it gave: a partial order fixes the state up to that point, interest never goes down because APR can't be negative (`guards.js` rejects it), and interest is compared first, so once the interest so far is above the best total, nothing below that node can win. It also pointed out that the check is strictly greater than on purpose, so 0% debts with equal interest can still win on months.
+
+**What I took from it:** two real gaps I hadn't thought about. The bound only uses interest already paid, so it is safe but loose. And above 8 debts Smart is just Avalanche without even comparing against Snowball. I added the second one to Known limitations instead of changing the engine right before submission.
+
+### 2. Tests for the target date budget finder
+
+**Asked:** add tests for a target in the past, a one month target, and a case where no budget can make it.
+
+**What it did:** before writing anything it checked `server/tests/engine.plan.test.js` and found the first two cases were already covered. It also showed that the third case can't happen with the current code: the finder's upper bound is enough to clear every balance in month 1, so the only failures are a past target and a target more than 50 years away (both already tested). It listed smaller gaps it could fill instead and asked which I wanted.
+
+**What I checked:** I opened the tests it pointed to and the upper bound in `plan.js`, and it was right. I liked that it didn't write duplicate tests just because I asked for them.
+
+### 3. Download CSV button (planned, not built)
+
+**Asked:** add a "Download CSV" button on the plan page that exports the month by month schedule for the selected strategy.
+
+**What it did:** treated it as a feature and wrote a plan first: build the CSV in the browser (the plan response already has the schedule, so no server change), one row per debt per month, plain numbers so spreadsheets can add them up, RFC 4180 quoting, and a leading `'` on names starting with `=`, `+`, `-` or `@` to stop spreadsheet formula injection. I approved the plan.
+
+**What happened:** Run all stopped because Code0 runs plans only against repositories it has indexed, and this repo wasn't added to the team's graph yet. It refused to guess and use an unrelated indexed repo, and changed no files. So the button is not in this version. The formula injection point is something I would keep when I build it.
+
+### 4. Finding requests that return a 500 or an unclear error
+
+**Asked:** review `server/src/middleware/validate.js` and `errorHandler.js`, find any request that could still return a 500 or a confusing error, fix it and prove it with a test.
+
+**What it did:** sent odd requests to a test copy of the app first, then fixed what actually broke:
+
+| Request | Before | After |
+| --- | --- | --- |
+| Edit a debt while another tab deletes it | 500 | 404 "This was deleted in the meantime. Refresh and try again" |
+| JSON sent as `text/plain` | 400 with every field marked missing | 415 "Send the request body as JSON" |
+| Unknown `Content-Encoding` | 415 with a raw library message | 415 in plain English |
+| Broken %-escape in the URL | 400 "Failed to decode param" | 400 "The address contains invalid characters" |
+| Signed token with an invalid user id | 400 "Invalid id" on every request | 401 "Your session has expired" |
+
+It also made the error handler safe when something odd is thrown (`null`, a string, an error with a bad `status`), so it always sends the usual JSON 500. The tests are in `server/tests/errors.test.js`, one per fix, plus one that checks a request with no body still gets the per-field messages.
+
+**What I checked:** ran `npm test` (78 pass, up from 71) and `npm run lint` (clean), and read each change. It also flagged the bcrypt 72 byte password issue, which I listed under Known limitations.
+
+### Overall
+
+Code0 was most useful for reading across files and for pushing back: it found that half of my test request was already done and that the other half was impossible. Its weak spot for me was setup, since planned work needs the repo indexed first. I still verified everything it claimed by running the tests and reading the code.
 
 ## License
 
