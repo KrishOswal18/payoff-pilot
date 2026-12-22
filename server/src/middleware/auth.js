@@ -1,4 +1,5 @@
 import jwt from 'jsonwebtoken';
+import mongoose from 'mongoose';
 import { env } from '../config/env.js';
 import { User } from '../models/User.js';
 import { ApiError } from '../utils/ApiError.js';
@@ -16,6 +17,11 @@ export async function requireAuth(req, _res, next) {
   try {
     payload = jwt.verify(token, env.jwtSecret);
   } catch {
+    throw new ApiError(401, 'Your session has expired. Please log in again');
+  }
+
+  // A correctly signed token with no usable user id (e.g. from an older token format)
+  if (!mongoose.isValidObjectId(payload?.userId)) {
     throw new ApiError(401, 'Your session has expired. Please log in again');
   }
 

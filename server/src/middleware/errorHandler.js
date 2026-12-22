@@ -10,9 +10,11 @@ export function notFound(req, _res, next) {
 //   { "error": "message for people", "details": [ { "field": "...", "message": "..." } ] }
 // Plan errors also carry a stable "code", e.g. BUDGET_BELOW_MINIMUMS.
 export function errorHandler(err, _req, res, _next) {
-  let status = err.status || 500;
-  let message = err.message;
-  let details = err.details;
+  // Anything can be thrown (even null), and a library may put a bad value in .status
+  const safe = err ?? {};
+  let status = Number.isInteger(safe.status) && safe.status >= 400 && safe.status < 600 ? safe.status : 500;
+  let message = safe.message;
+  let details = safe.details;
   let code;
 
   if (err instanceof PlanError) {
@@ -27,14 +29,25 @@ export function errorHandler(err, _req, res, _next) {
   } else if (err instanceof mongoose.Error.CastError) {
     status = 400;
     message = 'Invalid id';
-  } else if (err.type === 'entity.parse.failed') {
+  } else if (err instanceof mongoose.Error.DocumentNotFoundError) {
+    // Saving a document that another request deleted in the meantime
+    status = 404;
+    message = 'This was deleted in the meantime. Refresh and try again';
+  } else if (safe.type === 'entity.parse.failed') {
     message = 'Request body is not valid JSON';
-  } else if (err.type === 'entity.too.large') {
+  } else if (safe.type === 'entity.too.large') {
     message = 'Request body is too large';
-  } else if (err.code === 11000) {
+  } else if (safe.type === 'encoding.unsupported') {
+    message = 'Request body uses an unsupported Content-Encoding. Send it uncompressed';
+  } else if (safe.type === 'charset.unsupported') {
+    message = 'Request body must be UTF-8';
+  } else if (status === 400 && /^Failed to decode param/.test(message)) {
+    // Express could not read a %-escape in the URL, e.g. /api/debts/%E0%A4%A
+    message = 'The address contains invalid characters';
+  } else if (safe.code === 11000) {
     // A unique index stopped a duplicate (two requests racing past our own check)
     status = 409;
-    message = err.keyPattern?.email
+    message = safe.keyPattern?.email
       ? 'This email is already registered. Try logging in'
       : 'You already have a debt with this name';
   }
