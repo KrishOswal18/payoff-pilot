@@ -1,0 +1,25 @@
+{
+  "name": "payoff-pilot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Simulate your loan payoff month by month and compare Avalanche, Snowball and a searched Smart order (MERN stack)",
+  "scripts": {
+    "install:all": "npm install && npm install --prefix server && npm install --prefix client",
+    "dev": "concurrently -n api,web -c green,cyan \"npm run dev --prefix server\" \"npm run dev --prefix client\"",
+    "seed": "npm run seed --prefix server",
+    "test": "npm test --prefix server",
+    "test:engine": "npm run test:engine --prefix server",
+    "lint": "npm run lint --prefix server && npm run lint --prefix client",
+    "format": "prettier --write \"server/**/*.js\" \"client/src/**/*.{js,jsx,css}\"",
+    "build": "npm run build --prefix client",
+    "start": "npm start --prefix server"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "concurrently": "^10.1.0",
+    "prettier": "^3.10.3"
+  }
+}
