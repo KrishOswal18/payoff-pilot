@@ -1,0 +1,24 @@
+# Render Blueprint (https://render.com/docs/blueprint-spec): New > Blueprint, then pick this repository.
+# One free web service does everything: Express serves the API and the built React app.
+services:
+  - type: web
+    name: payoff-pilot
+    runtime: node
+    plan: free
+    region: singapore # closest Render region to India
+    # Install the server without dev tools and the client with Vite, then build the React app
+    buildCommand: npm ci --prefix server --omit=dev && npm ci --prefix client --include=dev && npm run build
+    # Everyone shares the demo account, so it is reset each time the server starts
+    startCommand: npm run seed && npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: '22'
+      - key: NODE_ENV
+        value: production
+      - key: MONGO_URI
+        sync: false # Render asks for it: paste your MongoDB Atlas connection string
+      - key: JWT_SECRET
+        generateValue: true # Render creates a long random secret
+      - key: CLIENT_URL
+        value: https://payoff-pilot.onrender.com
